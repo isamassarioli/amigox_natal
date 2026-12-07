@@ -53,7 +53,6 @@
         <h2 id="h-resumo">Como está o amigo secreto</h2>
         <div class="resumo" aria-live="polite">
           <div class="stat"><b id="s-total">0</b><span>pessoas na lista</span></div>
-          <div class="stat"><b id="s-escolheram">0</b><span>escolheram o nome</span></div>
           <div class="stat"><b id="s-gostos">0</b><span>escreveram os gostos</span></div>
           <div class="stat"><b id="s-viram">0</b><span>abriram o presente</span></div>
         </div>
@@ -63,7 +62,7 @@
           <input type="text" id="link-publico" readonly>
           <button class="btn" type="button" id="btn-copiar-link">Copiar link</button>
         </div>
-        <p class="dica">Todo mundo usa o mesmo link. Cada pessoa escolhe o próprio nome na lista, e o nome fica travado depois.</p>
+        <p class="dica">Todo mundo usa o mesmo link. Cada pessoa escolhe o próprio nome na lista, em qualquer aparelho, sem login e sem salvar nada no aparelho. Quem abrir o presente de outra pessoa estraga a surpresa dela, então só mande o link para a família.</p>
       </section>
 
       <section class="cartao" aria-labelledby="h-erros" id="sec-erros">
@@ -189,7 +188,6 @@ function render(){
   if(!estado)return;
   var ps=estado.participantes,total=ps.length;
   $('#s-total').textContent=total;
-  $('#s-escolheram').textContent=ps.filter(function(p){return p.escolhido;}).length;
   $('#s-gostos').textContent=ps.filter(function(p){return p.gostos;}).length;
   $('#s-viram').textContent=ps.filter(function(p){return p.viu;}).length;
   $('#link-publico').value=location.origin+location.pathname.replace(/admin(\.html)?\/?$/,'');
@@ -202,11 +200,9 @@ function render(){
 
   $('#lista-pessoas').innerHTML=total?ps.map(function(p){
     return '<li class="pessoa"><strong>'+esc(p.nome)+'</strong><div class="tags">'+
-      '<span class="tag'+(p.escolhido?' sim':'')+'">'+(p.escolhido?'escolheu o nome':'não escolheu o nome')+'</span>'+
       '<span class="tag'+(p.gostos?' sim':'')+'">'+(p.gostos?'gostos escritos':'sem gostos')+'</span>'+
       (estado.sorteio.realizado?'<span class="tag'+(p.viu?' sim':'')+'">'+(p.viu?'abriu o presente':'não abriu o presente')+'</span>':'')+
       '</div><div class="acoes">'+
-      (p.escolhido?'<button type="button" class="btn peq contorno" data-liberar="'+esc(p.id)+'" aria-label="Liberar o nome de '+esc(p.nome)+'">Liberar nome</button>':'')+
       '<button type="button" class="btn peq contorno" data-remover="'+esc(p.id)+'" aria-label="Remover '+esc(p.nome)+'">Remover</button></div></li>';
   }).join(''):'<li class="pessoa" style="grid-template-columns:1fr;color:#b9c6da">Ninguém cadastrado ainda. Adicione os nomes abaixo.</li>';
 
@@ -280,12 +276,8 @@ $('#form-pessoa').addEventListener('submit',function(e){
 });
 $('#lista-pessoas').addEventListener('click',function(e){
   var btn=e.target.closest('button');if(!btn)return;
-  var lib=btn.getAttribute('data-liberar'),rem=btn.getAttribute('data-remover');
-  if(lib){
-    N.armar(btn,'Confirmar: liberar',function(){
-      api('POST','/api/admin/liberar/'+encodeURIComponent(lib)).then(function(d){aplicar(d,'Nome liberado. A pessoa pode escolher de novo.');}).catch(falha);
-    });
-  }else if(rem){
+  var rem=btn.getAttribute('data-remover');
+  if(rem){
     N.armar(btn,'Confirmar: remover',function(){
       api('DELETE','/api/admin/participantes/'+encodeURIComponent(rem)).then(function(d){aplicar(d,'Participante removido.');}).catch(falha);
     });
