@@ -89,7 +89,7 @@ function normalizar(o: any): any {
   r.sorteio = Object.assign({ realizado: false, realizadoEm: null, pares: {} }, (o && o.sorteio) || {});
   r.participantes = (Array.isArray(o && o.participantes) ? o.participantes : []).map((p: any) => ({
     id: String(p.id), nome: String(p.nome), gostos: String(p.gostos || ''),
-    token: p.token || null, escolhidoEm: p.escolhidoEm || null, viuEm: p.viuEm || null,
+    viuEm: p.viuEm || null,
   }));
   r.exclusoes = (Array.isArray(o && o.exclusoes) ? o.exclusoes : []).filter((e: any) => Array.isArray(e) && e.length === 2);
   r.erros = Array.isArray(o && o.erros) ? o.erros : [];
@@ -150,7 +150,7 @@ function estadoPublico(db: any): any {
   const lista = db.participantes.slice().sort((a: any, b: any) => a.nome.localeCompare(b.nome, 'pt-BR'));
   return {
     familia: db.familia, ano: db.ano, evento: db.evento, sorteado: db.sorteio.realizado,
-    participantes: lista.map((p: any) => ({ id: p.id, nome: p.nome, escolhido: !!p.token })),
+    participantes: lista.map((p: any) => ({ id: p.id, nome: p.nome })),
   };
 }
 function amigoDe(db: any, p: any): any {
@@ -158,11 +158,10 @@ function amigoDe(db: any, p: any): any {
   const r = db.participantes.find((x: any) => x.id === rid);
   return r ? { nome: r.nome, gostos: r.gostos } : null;
 }
-function minhaVisao(db: any, p: any): any {
+function visaoPessoa(db: any, p: any): any {
   return {
     id: p.id, nome: p.nome, gostos: p.gostos, sorteado: db.sorteio.realizado,
     viu: !!p.viuEm, evento: db.evento, familia: db.familia,
-    amigo: p.viuEm && db.sorteio.realizado ? amigoDe(db, p) : null,
   };
 }
 function estadoAdmin(db: any): any {
@@ -171,19 +170,13 @@ function estadoAdmin(db: any): any {
     familia: db.familia, ano: db.ano, evento: db.evento,
     sorteio: { realizado: db.sorteio.realizado, realizadoEm: db.sorteio.realizadoEm },
     participantes: db.participantes.map((p: any) => ({
-      id: p.id, nome: p.nome, escolhido: !!p.token, escolhidoEm: p.escolhidoEm,
+      id: p.id, nome: p.nome,
       gostos: p.gostos.trim().length > 0, viu: !!p.viuEm,
     })),
     exclusoes: db.exclusoes.map((e: any) => ({ a: e[0], b: e[1], nomeA: nome(e[0]), nomeB: nome(e[1]) })),
     erros: db.erros.slice().reverse(),
   };
 }
-function porToken(db: any, req: Request): any {
-  const tk = req.headers.get('x-token');
-  if (!tk) return null;
-  return db.participantes.find((p: any) => p.token && p.token === tk) || null;
-}
-
 /* ---------- sessão do organizador ---------- */
 async function criarSessao(db: any): Promise<string> {
   const v = String(Date.now() + 7 * 864e5);
@@ -225,44 +218,37 @@ async function tratar(req: Request, rota: string): Promise<R> {
   if (m === 'GET' && rota === '/saude') return ok({ ok: true });
   if (m === 'GET' && rota === '/publico') return ok(estadoPublico(await lerDb()));
 
-  if (m === 'POST' && rota === '/escolher') {
-    if (!limitar('esc:' + ipDe(req), 40, 600000)) return err(429, 'muitas', 'Muitas tentativas. Espere alguns minutos.');
+  // Sem login: a pessoa escolhe o nome na lista. Quem abrir o presente de outra pessoa estraga a surpresa.
+  if (m === 'POST' && rota === '/pessoa') {
     const b = await lerCorpo(req);
-    return await mutar((db) => {
-      const p = db.participantes.find((x: any) => x.id === b.id);
-      if (!p) return err(404, 'nome_inexistente', 'Esse nome não está na lista.');
-      if (p.token) return err(409, 'nome_ocupado', 'Esse nome já foi escolhido.');
-      p.token = aleatorioHex(24);
-      p.escolhidoEm = new Date().toISOString();
-      return ok({ token: p.token, eu: minhaVisao(db, p) });
-    });
-  }
-  if (m === 'GET' && rota === '/eu') {
     const db = await lerDb();
-    const p = porToken(db, req);
-    return p ? ok(minhaVisao(db, p)) : err(401, 'sem_acesso', 'Acesso não reconhecido.');
+    const p = db.participantes.find((x: any) => x.id === b.id);
+    return p ? ok(visaoPessoa(db, p)) : err(404, 'nome_inexistente', 'Esse nome não está na lista.');
   }
   if (m === 'PUT' && rota === '/gostos') {
     const b = await lerCorpo(req);
     return await mutar((db) => {
-      const p = porToken(db, req);
-      if (!p) return err(401, 'sem_acesso', 'Acesso não reconhecido.');
+      const p = db.participantes.find((x: any) => x.id === b.id);
+      if (!p) return err(404, 'nome_inexistente', 'Esse nome não está na lista.');
       if (typeof b.gostos !== 'string') return err(400, 'invalido', 'Texto inválido.');
       p.gostos = b.gostos.trim().slice(0, 600);
-      return ok(minhaVisao(db, p));
+      return ok(visaoPessoa(db, p));
     });
   }
   if (m === 'POST' && rota === '/revelar') {
+    if (!limitar('rev:' + ipDe(req), 300, 600000)) return err(429, 'muitas', 'Muitas tentativas. Espere alguns minutos.');
+    const b = await lerCorpo(req);
     return await mutar((db) => {
-      const p = porToken(db, req);
-      if (!p) return err(401, 'sem_acesso', 'Acesso não reconhecido.');
+      const p = db.participantes.find((x: any) => x.id === b.id);
+      if (!p) return err(404, 'nome_inexistente', 'Esse nome não está na lista.');
       if (!db.sorteio.realizado) return err(409, 'sem_sorteio', 'O sorteio ainda não foi feito.');
-      if (!amigoDe(db, p)) {
+      const amigo = amigoDe(db, p);
+      if (!amigo) {
         registrarErro(db, p, 'O par do sorteio de ' + p.nome + ' não foi encontrado. Refaça o sorteio.');
         return { s: 500, b: { erro: 'par_nao_encontrado', mensagem: 'Não encontrei o seu amigo secreto.' } };
       }
       if (!p.viuEm) p.viuEm = new Date().toISOString();
-      return ok(minhaVisao(db, p));
+      return ok(Object.assign(visaoPessoa(db, p), { amigo }));
     });
   }
   if (m === 'POST' && rota === '/erro') {
@@ -270,7 +256,10 @@ async function tratar(req: Request, rota: string): Promise<R> {
     const b = await lerCorpo(req);
     const msg = typeof b.mensagem === 'string' ? b.mensagem.trim() : '';
     if (!msg) return err(400, 'invalido', 'Escreva o que aconteceu.');
-    return await mutar((db) => { registrarErro(db, porToken(db, req), msg); return ok({ ok: true }); });
+    return await mutar((db) => {
+      registrarErro(db, db.participantes.find((x: any) => x.id === b.id) || null, msg);
+      return ok({ ok: true });
+    });
   }
 
   /* ----- organizador ----- */
@@ -309,7 +298,7 @@ async function tratar(req: Request, rota: string): Promise<R> {
         return err(409, 'repetido', 'Já existe alguém com esse nome. Use um sobrenome ou apelido para diferenciar.');
       }
       const tinha = db.sorteio.realizado;
-      db.participantes.push({ id: 'p' + aleatorioHex(4), nome, gostos: '', token: null, escolhidoEm: null, viuEm: null });
+      db.participantes.push({ id: 'p' + aleatorioHex(4), nome, gostos: '', viuEm: null });
       if (tinha) invalidarSorteio(db);
       return ok(Object.assign(estadoAdmin(db), { sorteioDescartado: tinha }));
     });
@@ -324,15 +313,6 @@ async function tratar(req: Request, rota: string): Promise<R> {
       db.exclusoes = db.exclusoes.filter((e: any) => e[0] !== id && e[1] !== id);
       if (tinha) invalidarSorteio(db);
       return ok(Object.assign(estadoAdmin(db), { sorteioDescartado: tinha }));
-    });
-  }
-  if (m === 'POST' && (r = rota.match(/^\/admin\/liberar\/([\w-]+)$/))) {
-    const id = r[1];
-    return await adminMutar(req, (db) => {
-      const p = db.participantes.find((x: any) => x.id === id);
-      if (!p) return err(404, 'inexistente', 'Participante não encontrado.');
-      p.token = null; p.escolhidoEm = null; p.viuEm = null;
-      return ok(estadoAdmin(db));
     });
   }
   if (m === 'POST' && rota === '/admin/regras') {
