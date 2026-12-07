@@ -5,17 +5,17 @@ Site de Natal com área de organizador. Qualquer pessoa abre o mesmo link, escol
 ## Como funciona
 
 **Para a família (`index.html`)**
-1. A pessoa escolhe o nome numa lista. Nomes já escolhidos aparecem desabilitados como "(já escolhido)".
+1. A pessoa escolhe o próprio nome numa lista, em qualquer aparelho. Não tem login nem cadastro.
 2. Ela escreve os gostos e ideias de presente. Esse texto fica salvo para quem tirou ela.
-3. Quando o sorteio já foi feito, ela abre o presente e vê quem tirou e os gostos dessa pessoa.
-4. O aparelho guarda um código secreto. Só esse aparelho consegue rever o resultado, e ninguém consegue escolher o mesmo nome de novo.
+3. Quando o sorteio já foi feito, ela abre o presente e vê quem tirou e os gostos dessa pessoa. Pode abrir de novo quando quiser.
+4. Nada sobre quem é a pessoa fica salvo no aparelho. Os pequenos usam o aparelho de um adulto e tocam em "passar para a próxima pessoa" no fim.
+   Funciona na confiança: ver o presente de outra pessoa estraga a surpresa dela, então cada um abre só o seu. Mande o link só para a família.
 5. Se algo der errado, aparece o botão "Avisar o organizador".
 
 **Para o organizador (`admin.html`, com senha)**
 - Cadastra os nomes e as regras de quem não pode tirar quem.
 - Faz o sorteio. O resultado fica só no banco e o painel não mostra quem tirou quem.
-- Acompanha quem escolheu o nome, quem escreveu os gostos e quem abriu o presente.
-- Libera um nome se a pessoa trocou de celular ou escolheu o nome errado.
+- Acompanha quem escreveu os gostos e quem abriu o presente.
 - Lê os avisos de erro enviados pela família.
 - Baixa e restaura uma cópia de segurança em JSON.
 
