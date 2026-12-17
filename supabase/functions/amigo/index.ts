@@ -120,6 +120,39 @@ function registrarErro(db: any, p: any, mensagem: string) {
   });
   if (db.erros.length > 200) db.erros = db.erros.slice(-200);
 }
+// Tira uma pessoa do sorteio sem refazer tudo: quem tinha tirado ela passa a tirar o amigo dela.
+// Se essa troca bater numa regra, move mais uma pessoa de lugar (mudam 3 pessoas). Devolve os ids que mudaram, ou null.
+function retirarDoSorteio(db: any, id: string): string[] | null {
+  const pares: Record<string, string> = Object.assign({}, db.sorteio.pares);
+  const bloq: Record<string, number> = {};
+  db.exclusoes.forEach((x: any) => { bloq[x[0] + '>' + x[1]] = 1; bloq[x[1] + '>' + x[0]] = 1; });
+  const g = Object.keys(pares).find((k) => pares[k] === id);
+  const r = pares[id];
+  if (!g || !r) return null;
+  delete pares[id];
+  const restantes = Object.keys(pares).length;
+  if (restantes < 3) return null;
+  let mudou: string[] = [];
+  if (!bloq[g + '>' + r]) {
+    pares[g] = r; mudou = [g];
+  } else {
+    // g tiraria r, mas há regra entre os dois: encaixa outra pessoa m entre eles (g -> m -> r)
+    let achou = false;
+    const ordem = Object.keys(pares).filter((k) => k !== g);
+    for (let i = ordem.length - 1; i > 0; i--) { const j = aleatorio(i + 1); const x = ordem[i]; ordem[i] = ordem[j]; ordem[j] = x; }
+    for (const m of ordem) {
+      const a = Object.keys(pares).find((k) => pares[k] === m);
+      const b = pares[m];
+      if (!a || !b || a === g || m === r || a === m) continue;
+      if (bloq[g + '>' + m] || bloq[m + '>' + r] || bloq[a + '>' + b]) continue;
+      pares[g] = m; pares[m] = r; pares[a] = b;
+      mudou = [g, m, a]; achou = true; break;
+    }
+    if (!achou) return null;
+  }
+  db.sorteio.pares = pares;
+  return mudou;
+}
 function invalidarSorteio(db: any) {
   db.sorteio = { realizado: false, realizadoEm: null, pares: {} };
   db.participantes.forEach((p: any) => { p.viuEm = null; });
@@ -309,10 +342,17 @@ async function tratar(req: Request, rota: string): Promise<R> {
       const i = db.participantes.findIndex((p: any) => p.id === id);
       if (i < 0) return err(404, 'inexistente', 'Participante não encontrado.');
       const tinha = db.sorteio.realizado;
-      db.participantes.splice(i, 1);
+      const nomes: Record<string, string> = {};
+      db.participantes.forEach((p: any) => { nomes[p.id] = p.nome; });
       db.exclusoes = db.exclusoes.filter((e: any) => e[0] !== id && e[1] !== id);
-      if (tinha) invalidarSorteio(db);
-      return ok(Object.assign(estadoAdmin(db), { sorteioDescartado: tinha }));
+      let mudou: string[] | null = null;
+      if (tinha) mudou = retirarDoSorteio(db, id);
+      db.participantes.splice(i, 1);
+      if (tinha && !mudou) invalidarSorteio(db);
+      return ok(Object.assign(estadoAdmin(db), {
+        sorteioDescartado: tinha && !mudou,
+        ajustados: mudou ? mudou.map((k) => nomes[k]) : [],
+      }));
     });
   }
   if (m === 'POST' && rota === '/admin/regras') {

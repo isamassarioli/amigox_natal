@@ -123,7 +123,7 @@
 
       <section class="cartao" aria-labelledby="h-sorteio">
         <h2 id="h-sorteio">Sorteio</h2>
-        <p class="lead">O resultado fica guardado no servidor e nem você consegue ver quem tirou quem aqui. Mudar a lista ou as regras depois do sorteio descarta o resultado.</p>
+        <p class="lead">O resultado fica guardado no servidor e nem você consegue ver quem tirou quem aqui. Mudar as regras depois do sorteio descarta o resultado. Remover uma pessoa não: quem tirou ela passa a tirar o amigo dela.</p>
         <div class="linha">
           <button class="btn grande" type="button" id="btn-sortear">Sortear agora</button>
           <button class="btn contorno" type="button" id="btn-descartar" hidden>Descartar sorteio</button>
@@ -175,7 +175,8 @@ function carregar(silencioso){
 }
 function aplicar(d,msg){
   estado=d;render();
-  if(d.sorteioDescartado)N.toast('Feito. O sorteio anterior foi descartado, faça outro.');
+  if(d.sorteioDescartado)N.toast('Não deu para ajustar sem quebrar uma regra. O sorteio foi descartado, faça outro.');
+  else if(d.ajustados&&d.ajustados.length)N.toast('Pessoa removida. Avise quem mudou de amigo secreto: '+d.ajustados.join(', ')+'.');
   else if(msg)N.toast(msg);
 }
 function falha(e){
